@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { SSR_INITIAL_STATE, type UsercentricsBrowserIntegrationState } from '../context.js'
 import {
+    type ConsentDetails,
     type ServiceId,
     type UCConsentEvent,
     type UCUICMPEvent,
@@ -9,15 +10,31 @@ import {
     UCUIView,
     type UCUIVIewChanged,
 } from '../types.js'
-import { getConsentsFromLocalStorage, hasUserInteracted, isOpen, setUserHasInteracted } from '../utils.js'
+import {
+    getConsentDetails,
+    getConsentsFromLocalStorage,
+    hasUserInteracted,
+    isOpen,
+    setUserHasInteracted,
+} from '../utils.js'
 
 const UC_UI_CMP_EVENT = 'UC_UI_CMP_EVENT'
+const UC_UI_INITIALIZED = 'UC_UI_INITIALIZED'
 const UC_UI_VIEW_CHANGED = 'UC_UI_VIEW_CHANGED'
 const UC_CONSENT = 'UC_CONSENT'
 
 const isUCUICMPEvent = (event: Event): event is UCUICMPEvent => event.type === UC_UI_CMP_EVENT
 const isUCUIViewEvent = (event: Event): event is UCUIVIewChanged => event.type === UC_UI_VIEW_CHANGED
 const isUCConsentEvent = (event: Event): event is UCConsentEvent => event.type === UC_CONSENT
+
+const getConsentsFromServices = (services: ConsentDetails['services']): Record<ServiceId, boolean> =>
+    Object.entries(services).reduce(
+        (acc, [serviceId, data]) => {
+            acc[serviceId] = data.consent?.given === true
+            return acc
+        },
+        {} as Record<ServiceId, boolean>,
+    )
 
 export const useUsercentricsEventListener = ({
     timeout = 5000,
@@ -31,6 +48,8 @@ export const useUsercentricsEventListener = ({
      * to react to the UC UI dialog opening/closing.
      */
     useEffect(() => {
+        let isActive = true
+        let latestConsentEvent: Record<ServiceId, boolean> | undefined
         const consentsFromLocalStorage = getConsentsFromLocalStorage()
         const consents = Object.entries(consentsFromLocalStorage).reduce(
             (acc, [serviceId, status]) => {
@@ -50,20 +69,42 @@ export const useUsercentricsEventListener = ({
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setState((current) => ({ ...current, consents, isClientSide: true }))
 
+        /** Resolves consents from the CMP, or `undefined` if unavailable */
+        const loadConsents = async (): Promise<Record<ServiceId, boolean> | undefined> => {
+            try {
+                return getConsentsFromServices((await getConsentDetails()).services)
+            } catch {
+                /** Leave initialization incomplete so the existing timeout can report failure. */
+            }
+        }
+
+        const handleInitialized = () => {
+            void loadConsents().then((consents) => {
+                if (isActive && consents) {
+                    /** A newer UC_CONSENT event takes precedence over details requested earlier */
+                    const currentConsents = latestConsentEvent ?? consents
+                    setState((current) => ({ ...current, consents: currentConsents, isInitialized: true }))
+                }
+            })
+        }
+
         if ('__ucCmp' in window) {
             /** UC_UI already started before this mounted, dialog might be open */
-            setState((current) => ({
-                ...current,
-                isInitialized: true,
-                isOpen: isOpen(),
-            }))
+            void loadConsents().then((consents) => {
+                if (isActive && consents) {
+                    /** A newer UC_CONSENT event takes precedence over details requested earlier */
+                    const currentConsents = latestConsentEvent ?? consents
+                    setState((current) => ({
+                        ...current,
+                        consents: currentConsents,
+                        isInitialized: true,
+                        isOpen: isOpen(),
+                    }))
+                }
+            })
         } else {
             /** Otherwise, start waiting for initialization. There will be a separate event when dialog opens. */
-            window.addEventListener(
-                'UC_UI_INITIALIZED',
-                () => setState((current) => ({ ...current, isInitialized: true })),
-                { once: true },
-            )
+            window.addEventListener(UC_UI_INITIALIZED, handleInitialized, { once: true })
         }
 
         /** Might have interacted with UC earlier, for example previous session. */
@@ -105,13 +146,8 @@ export const useUsercentricsEventListener = ({
 
         const handleConsentEvent = (event: Event) => {
             if (isUCConsentEvent(event)) {
-                const consents = Object.entries(event.detail.services).reduce(
-                    (acc, [serviceId, data]) => {
-                        acc[serviceId] = data.consent?.given === true
-                        return acc
-                    },
-                    {} as Record<ServiceId, boolean>,
-                )
+                const consents = getConsentsFromServices(event.detail.services)
+                latestConsentEvent = consents
 
                 setState((current) => ({ ...current, consents }))
             }
@@ -122,6 +158,8 @@ export const useUsercentricsEventListener = ({
         window.addEventListener(UC_CONSENT, handleConsentEvent)
 
         return () => {
+            isActive = false
+            window.removeEventListener(UC_UI_INITIALIZED, handleInitialized)
             window.removeEventListener(UC_UI_VIEW_CHANGED, handleViewChangedEvent)
             window.removeEventListener(UC_UI_CMP_EVENT, handleCMPEvent)
             window.removeEventListener(UC_CONSENT, handleConsentEvent)

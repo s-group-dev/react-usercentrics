@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, it, test, vi } from 'vitest'
 
-import type { UCWindow } from '../src/types.js'
+import type { ConsentDetails, UCWindow } from '../src/types.js'
 import * as utils from '../src/utils.js'
 
 const TEST_SERVICE_INFO = {
@@ -95,6 +95,24 @@ describe('Usercentrics', () => {
 
                 mockGetItem.mockReturnValueOnce(JSON.stringify(ucData))
                 expect(utils.getConsentsFromLocalStorage()).toEqual(ucData.consent.services)
+            })
+        })
+
+        describe('getConsentDetails', () => {
+            it('should return consent details from the CMP', async ({ expect }) => {
+                const details: ConsentDetails = {
+                    consent: {
+                        language: 'fi',
+                        required: false,
+                        status: 'ALL_DENIED',
+                        setting: { id: 'mock-id', type: 'GDPR', version: '1.2.3' },
+                    },
+                    services: {},
+                }
+                vi.mocked((window as UCWindow).__ucCmp?.getConsentDetails)?.mockResolvedValueOnce(details)
+
+                expect(await utils.getConsentDetails()).toEqual(details)
+                expect((window as UCWindow).__ucCmp?.getConsentDetails).toHaveBeenCalledTimes(1)
             })
         })
 
