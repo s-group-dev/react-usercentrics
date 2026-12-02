@@ -1,5 +1,11 @@
 # @s-group/react-usercentrics
 
+## 3.2.0
+
+### Minor Changes
+
+- [#53](https://github.com/s-group-dev/react-usercentrics/pull/53) [`e333ccb`](https://github.com/s-group-dev/react-usercentrics/commit/e333ccb3ebddeb5155f436dc0182375e06beebb3) - Load service consents before marking Usercentrics initialized to avoid premature strict-mode errors, and add a public `getConsentDetails` utility.
+
 ## 3.1.1
 
 ### Patch Changes
