@@ -1,4 +1,4 @@
-import type { CMPi18nContent, ServiceId, UCDataFromLocalStorage, UCWindow } from './types.js'
+import type { CMPi18nContent, ConsentDetails, ServiceId, UCDataFromLocalStorage, UCWindow } from './types.js'
 
 /**
  * A method to check if user has interacted with the consent prompt and given consent information.
@@ -91,6 +91,16 @@ export const getConsentsFromLocalStorage = (): UCDataFromLocalStorage['consent']
 }
 
 /**
+ * Retrieves all the consent details.
+ * @see https://usercentrics.com/docs/web/features/api/control-functionality/#getconsentdetails
+ *
+ * @example const details = await getConsentDetails()
+ */
+export const getConsentDetails = async (): Promise<ConsentDetails> => {
+    return (window as UCWindow).__ucCmp!.getConsentDetails()
+}
+
+/**
  * Updates consents for individual or multiple services.
  * @see https://usercentrics.com/docs/web/features/api/control-functionality/#updateservicesconsents
  *
@@ -146,7 +156,7 @@ export const isOpen = (): boolean => {
  * const { name, description } = services['my-service-id']
  */
 export const getServiceInfo = async (countryCode?: string): Promise<CMPi18nContent['services']> => {
-    const consentDetails = await (window as UCWindow).__ucCmp!.getConsentDetails()
+    const consentDetails = await getConsentDetails()
     const language = countryCode ?? consentDetails.consent.language
     const { id, type, version } = consentDetails.consent.setting
 

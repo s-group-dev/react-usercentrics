@@ -372,6 +372,16 @@ const consents = getConsentsFromLocalStorage()
 const hasConsent = consents['my-service-id']?.consent === true
 ```
 
+#### `getConsentDetails`
+
+Retrieves all the consent details from the CMP.
+
+See also https://usercentrics.com/docs/web/features/api/control-functionality/#getconsentdetails
+
+```tsx
+const details = await getConsentDetails()
+```
+
 #### `updateServicesConsents`
 
 Updates consents for individual or multiple services.
